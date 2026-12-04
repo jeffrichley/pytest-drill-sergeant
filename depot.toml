@@ -1,5 +1,5 @@
 # Depot (jeffrichley/depot) reads this from the default branch only.
 # auto_merge is on for the v1 acceptance run (depot#41); it goes back to false
 # for observe mode afterwards (depot#44).
-auto_merge = true
+auto_merge = false
 setup = "uv sync --locked --group dev"
