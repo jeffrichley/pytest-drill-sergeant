@@ -157,6 +157,49 @@ from the checks themselves, so it can't drift from them.
 - The block is marked with the drill-sergeant version. Rerun `--install` after
   upgrading: it replaces only that block and leaves the rest of the file alone.
 
+## Machine-readable output
+
+`drill-sergeant check --format json <paths>` prints one JSON document on stdout instead
+of the text report (`--format text` is the default). Exit codes are the same: 0 clean,
+1 for a `fail` finding, 2 for a usage error. A usage error prints one text line on
+stderr and nothing on stdout.
+
+```json
+{
+  "schema_version": 1,
+  "findings": [
+    {
+      "rule": "DS101",
+      "name": "no-real-assertion",
+      "file": "tests/test_it.py",
+      "line": 1,
+      "test": "test_it",
+      "severity": "fail",
+      "message": "...",
+      "why": "...",
+      "fix": "..."
+    }
+  ],
+  "waived": [],
+  "summary": { "total": 1, "fail": 1, "warn": 0, "waived": 0, "files": 1 },
+  "note": null
+}
+```
+
+- `schema_version` is an integer. A field is never renamed, removed or changed in
+  meaning within a version; a new field may be added, so ignore fields you don't know.
+- `findings` holds the findings that stand, ordered by file, line and rule. `rule` is
+  the `DS###` code, `file` a posix path as given on the command line, `line` where the
+  finding is reported, `test` where it is (`TestX::test_y`, a class, or `<module>`),
+  `severity` is `fail` or `warn`, and `message` is what the check found.
+- `waived` holds the findings an inline waiver silenced, in the same shape plus the
+  waiver's `reason`. It is always present, with or without `--show-waived`.
+- `summary` counts the findings that stand: `total`, `fail`, `warn`, and `files` with
+  at least one; `waived` counts the silenced ones.
+- `note` says which checks were skipped and why (for example, no production code to
+  read), or is `null`.
+- The same input gives the same bytes, so two runs can be diffed.
+
 ## The cache
 
 Each file's analysis is cached, so a run with nothing changed adds only tens of
