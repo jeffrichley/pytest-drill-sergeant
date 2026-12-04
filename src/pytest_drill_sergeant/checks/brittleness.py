@@ -398,21 +398,24 @@ _GETSOURCE = frozenset({"getsource", "getsourcelines"})
 # Methods that read a file's text.
 _READ_METHODS = frozenset({"read_text", "read_bytes", "read", "readlines", "open"})
 
-# Fixtures whose paths are files the test made, not the project's source.
+# Built-in fixtures whose paths are files the test made, not the project's source.
+# Only one taken as the test's parameter is the fixture; the same name bound any
+# other way is not known to be one.
 _TEMP_PATHS = frozenset({"tmp_path", "tmpdir", "tmp_path_factory", "tmpdir_factory"})
 
 # `re` functions that search text.
 _RE_SEARCHES = frozenset({"search", "match", "fullmatch", "findall", "finditer"})
 
 
-def _is_source_path(node: ast.expr) -> bool:
+def _is_source_path(node: ast.expr, temp: frozenset[str]) -> bool:
     """Whether a path expression names a project source file.
 
     That is a `.py` or `.pyi` literal somewhere in it, or a module's `__file__`,
-    unless the path is under a temporary directory fixture.
+    unless the path is under one of the test's temporary directory fixtures
+    (`temp`, the built-in ones it takes as parameters).
     """
     nodes = list(ast.walk(node))
-    if any(isinstance(n, ast.Name) and n.id in _TEMP_PATHS for n in nodes):
+    if any(isinstance(n, ast.Name) and n.id in temp for n in nodes):
         return False
     return any(
         (
@@ -425,7 +428,7 @@ def _is_source_path(node: ast.expr) -> bool:
     )
 
 
-def _is_source_read(call: ast.Call) -> bool:
+def _is_source_read(call: ast.Call, temp: frozenset[str]) -> bool:
     """Whether a call reads source text.
 
     That is `inspect.getsource(...)` or `getsourcelines(...)`, `open(...)` on a
@@ -435,15 +438,17 @@ def _is_source_read(call: ast.Call) -> bool:
     if name in _GETSOURCE:
         return True
     if name == "open" and isinstance(call.func, ast.Name):
-        return bool(call.args) and _is_source_path(call.args[0])
+        return bool(call.args) and _is_source_path(call.args[0], temp)
     return (
         name in _READ_METHODS
         and isinstance(call.func, ast.Attribute)
-        and _is_source_path(call.func.value)
+        and _is_source_path(call.func.value, temp)
     )
 
 
-def _origin(node: ast.expr, sources: dict[str, str]) -> str | None:
+def _origin(
+    node: ast.expr, sources: dict[str, str], temp: frozenset[str]
+) -> str | None:
     """Where an expression's source text was read, if it is source text.
 
     It is when it reads source, names a variable holding source, or calls a method
@@ -452,12 +457,12 @@ def _origin(node: ast.expr, sources: dict[str, str]) -> str | None:
     if isinstance(node, ast.Name):
         return sources.get(node.id)
     if isinstance(node, ast.Subscript):
-        return _origin(node.value, sources)
+        return _origin(node.value, sources, temp)
     if isinstance(node, ast.Call):
-        if _is_source_read(node):
+        if _is_source_read(node, temp):
             return ast.unparse(node)
         if isinstance(node.func, ast.Attribute):
-            return _origin(node.func.value, sources)
+            return _origin(node.func.value, sources, temp)
     return None
 
 
@@ -477,13 +482,14 @@ def _bound_pairs(node: ast.AST) -> Iterator[tuple[ast.expr, ast.expr]]:
 
 def _source_variables(test: TestFunction) -> dict[str, str]:
     """The test's variables that hold source text, each with where it was read."""
+    temp = _TEMP_PATHS & value_params(test)
     sources: dict[str, str] = {}
     changed = True
     while changed:
         changed = False
         for node in walk_test(test):
             for target, value in _bound_pairs(node):
-                origin = _origin(value, sources)
+                origin = _origin(value, sources, temp)
                 if origin is None:
                     continue
                 for name in ast.walk(target):
@@ -493,7 +499,9 @@ def _source_variables(test: TestFunction) -> dict[str, str]:
     return sources
 
 
-def _grepped(assertion: ast.Assert, sources: dict[str, str]) -> str | None:
+def _grepped(
+    assertion: ast.Assert, sources: dict[str, str], temp: frozenset[str]
+) -> str | None:
     """Where the source text an `assert` searches with `in` or `re` was read."""
     for node in ast.walk(assertion.test):
         searched: list[ast.expr] = []
@@ -506,7 +514,7 @@ def _grepped(assertion: ast.Assert, sources: dict[str, str]) -> str | None:
         elif isinstance(node, ast.Call) and call_name(node) in _RE_SEARCHES:
             searched = list(node.args)
         for expression in searched:
-            origin = _origin(expression, sources)
+            origin = _origin(expression, sources, temp)
             if origin is not None:
                 return origin
     return None
@@ -515,8 +523,9 @@ def _grepped(assertion: ast.Assert, sources: dict[str, str]) -> str | None:
 def _find_source_text_grep(file: TestFile) -> Iterator[Hit]:
     for test in file.tests:
         sources = _source_variables(test)
+        temp = _TEMP_PATHS & value_params(test)
         for assertion in _asserts(test):
-            origin = _grepped(assertion, sources)
+            origin = _grepped(assertion, sources, temp)
             if origin is None:
                 continue
             yield Hit.on(
