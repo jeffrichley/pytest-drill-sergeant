@@ -93,6 +93,40 @@ A family prefix turns on DS108 too: `DS1=fail` asks for AAA comments in every te
 unless `DS108=off` follows it. `drill-sergeant explain` lists every check with its
 default level and kind.
 
+## Checks at a glance
+
+| Code | Name | Default level | What it flags |
+| --- | --- | --- | --- |
+| DS001 | malformed-waiver | fail | A waiver must name the check it silences and say why, so a reviewer can judge it; without both it waives nothing and hides what was meant. |
+| DS101 | no-real-assertion | warn | A test with no real assertion passes whenever the code doesn't crash, so it stays green when the behaviour breaks. |
+| DS102 | no-action-under-test | fail | A test that runs no code under test checks only its own literals or the language, so it passes whatever the code does. |
+| DS103 | assert-before-act | warn | A call after the last assertion is either an act nothing checks, so the test stays green when it does the wrong thing, or cleanup that never runs when an assertion fails. |
+| DS104 | interleaved-act-assert | warn | A test that acts and asserts several times checks several behaviours: when it fails, its name doesn't say which one broke, and a failing early step hides every later one. |
+| DS105 | long-test | warn | A long test checks many things at once and buries what it is about: when it fails, finding the cause means reading all of it, and nobody reviews it closely. |
+| DS106 | long-file | warn | A test file this long can't be held in mind: tests in it get duplicated or contradict each other because nobody, agent or person, can see what is already there. |
+| DS107 | conditional-logic | warn | An assertion under a branch or in a loop runs only on some paths: the test passes on the others, or when the loop runs zero times, without checking anything. |
+| DS108 | aaa-comments | off | Arrange/Act/Assert comments let a reader find a test's setup, its act and its checks at a glance; a comment that doesn't match the code misleads worse than none. |
+| DS201 | weak-assertion | off | A weak assertion holds for almost any value, so the test stays green when the code returns the wrong one. |
+| DS202 | tautological-assertion | off | A tautological assertion can't fail whatever the code does, so the test proves nothing while looking like it does. |
+| DS203 | mirror-assertion | off | A mirror assertion takes its expected value from the code under test, so a bug changes both sides at once and the test stays green. |
+| DS301 | mock-only-assertion | fail | A test that asserts only on mocks checks the wiring it set up itself, which calls were made or that a value it fed in came back, so it stays green when the behaviour breaks and goes red on a harmless refactor. The house rule is to mock only when the call itself is the behaviour; when it is, the human grants a waiver. |
+| DS302 | mock-without-spec | off | A mock with no spec accepts any attribute and any call, so the test stays green when the real interface changes or when the code calls a method that doesn't exist. |
+| DS303 | overgrown-mock-setup | warn | A test buried in mock setup restates the implementation's call sequence, so it breaks on any refactor, stays green when the real collaborators change, and hides what it checks. |
+| DS401 | skip-without-reason | fail | A skip or xfail with no reason can't be reviewed or revisited: nobody can tell a real limitation from a failing test hidden to go green. |
+| DS402 | unconditional-skip | fail | A test skipped on every run never checks anything again: the run stays green while the behaviour it covered is broken. |
+| DS403 | test-special-casing | off | Production code that checks whether tests are running acts one way under test and another for real, so the tests pass on behaviour no user gets. |
+| DS501 | copy-paste-setup | off | Pasted setup drifts apart copy by copy, every change to it has to be made in each test, and it buries what makes each test different. |
+| DS502 | near-duplicate-tests | warn | Tests that differ only in their values multiply the code to read and change, drift apart copy by copy, and hide the one table of cases they really are. |
+| DS601 | brittle-string-match | off | Comparing rendered text with a whole sentence breaks on any rewording, so the test fails when behaviour hasn't changed and doesn't say which part of the text was the contract. |
+| DS602 | private-state-assertion | off | An assertion on private state pins how the code works, not what it does, so a refactor that keeps the behaviour still breaks the test. |
+| DS603 | source-text-grep | fail | A test that searches source text proves the text is there, not that the code behaves: it breaks on harmless rewrites and passes when the code is wrong. |
+| DS701 | broad-raises | off | `pytest.raises(Exception)` with no `match=` passes for any error, including a `TypeError` from a typo in the test, so it can't tell the expected failure from a broken one. |
+| DS702 | swallowed-exception | off | A test that catches an exception and carries on passes when the code under test breaks, so it hides exactly the failure it should report. |
+| DS801 | sleep-in-test | fail | A sleep guesses how long something takes: too short on a loaded machine and the test fails at random, too long and every run pays for it. |
+| DS802 | wall-clock-read | fail | A test that reads the real clock gives a different answer on each run, and fails at midnight, at month end, across a daylight-saving change or on a slow machine. |
+| DS803 | unseeded-random | fail | A test that draws unseeded random values checks a different case on every run, so it can fail at random and nobody can replay the failing case. |
+| DS901 | missing-category-marker | off | A test with no category marker can't be selected or skipped with its category (`pytest -m unit`), so it runs where it doesn't belong or is left out where it does. |
+
 ## Learning a check
 
 Each finding's fix ends by pointing at `drill-sergeant explain DS###`, which works
