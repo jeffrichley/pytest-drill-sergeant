@@ -1189,8 +1189,8 @@ def _statement_asserts(
     """Whether one statement reaches a real assertion on every path through it.
 
     `rest` is the statements after it in its block. A loop counts only when it
-    surely runs: a deliberate repeat, or a literal written in place with a value
-    in it.
+    surely runs: a deliberate repeat, a literal written in place with exactly one
+    item, or one with a value in it.
     """
     if isinstance(statement, ast.If | ast.Match):
         return _is_a_hand_written_assert(statement, test) or _every_branch_asserts(
@@ -1198,7 +1198,9 @@ def _statement_asserts(
         )
     if isinstance(statement, _LOOP):
         return (
-            _repeats_on_purpose(statement, file, test) or _runs_at_least_once(statement)
+            _repeats_on_purpose(statement, file, test)
+            or _runs_exactly_once(statement)
+            or _runs_at_least_once(statement)
         ) and _asserts_on_every_path(statement.body, file, test)
     if isinstance(statement, ast.With | ast.AsyncWith):
         items = [node for item in statement.items for node in ast.walk(item)]
@@ -1329,7 +1331,9 @@ def _leaves_a_path_unchecked(
     """Whether a branch or loop with an assertion in it lets a path pass unchecked."""
     if isinstance(statement, ast.If | ast.Match):
         return not _every_branch_asserts(statement, rest, file, test)
-    return not _repeats_on_purpose(statement, file, test)
+    return not (
+        _repeats_on_purpose(statement, file, test) or _runs_exactly_once(statement)
+    )
 
 
 def _blocks(statement: ast.stmt) -> Iterator[list[ast.stmt]]:
@@ -1455,6 +1459,20 @@ def _parametrize_values(
     return None
 
 
+def _runs_exactly_once(loop: ast.stmt) -> bool:
+    """Whether a loop is a `for` over a list, tuple or set literal in place with one item.
+
+    A starred item may be empty or many, so it doesn't count. One pass can't run
+    zero times and hides no later value, so it is no loop to flag.
+    """
+    return (
+        isinstance(loop, ast.For | ast.AsyncFor)
+        and isinstance(loop.iter, _LITERAL_COLLECTION)
+        and len(loop.iter.elts) == 1
+        and not isinstance(loop.iter.elts[0], ast.Starred)
+    )
+
+
 def _runs_at_least_once(loop: ast.stmt) -> bool:
     """Whether a loop is a `for` over a literal written in place with a value in it.
 
@@ -1568,7 +1586,8 @@ CONDITIONAL_LOGIC = Check(
         "list, tuple or set literal whose items are literals too, or a top-level "
         "name bound to a literal) gets a `parametrize` suggestion naming them, "
         "when it reads its target and carries nothing from one pass to the next "
-        "(`start += n`). A loop over a literal written in place with a value in it "
+        "(`start += n`). A loop over a list, tuple or set literal written in place with "
+        "exactly one item, not starred, runs once and is left alone. A loop over a literal written in place with a value in it "
         "can't run zero times, so its finding says what it costs instead: the "
         "first value to fail stops the test and hides the rest. Any other loop: "
         "assert once on the whole outcome, which fails when it's empty. It warns "

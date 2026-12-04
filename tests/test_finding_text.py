@@ -12,7 +12,6 @@ pytestmark = pytest.mark.unit
     ("values", "can_run_zero_times"),
     [
         ('("a", "b")', False),
-        ('["a"]', False),
         ('{"a", *more}', False),
         ("()", True),
         ("(*more,)", True),
