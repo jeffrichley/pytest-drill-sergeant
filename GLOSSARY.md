@@ -80,6 +80,10 @@ _Avoid_: Step, phase
 A loop in a test that runs the same pass a fixed number of times on purpose: `for _ in range(2)`, Python's own `range` (by the file's bindings) over a positive whole number written out, whose body never reads its target and carries nothing from one pass to the next. Every pass checks the same outcome, so DS107 leaves it alone.
 _Avoid_: Retry loop (a retry stops early), parametrize
 
+**One-pass loop**:
+A `for` in a test over a list, tuple or set literal written in place with exactly one item, not starred. It runs once, so it can't run zero times and hides no later value, and DS107 leaves it alone. A one-element literal bound to a name, or a literal with two items, is still flagged.
+_Avoid_: Single-element loop
+
 **AAA comment**:
 A comment alone on its line that heads a section of a test: `# Arrange`, `# Act`, `# Assert`, or `# Act and assert` for both, alone or followed by `:` or a dash and any text. It heads the statements below it, up to the next one. Only the opt-in AAA comment check (DS108) reads them.
 _Avoid_: Section marker, given/when/then
