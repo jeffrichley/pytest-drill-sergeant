@@ -42,3 +42,4 @@ house rules hold here:
   (stagehand#156, stagehand#161)
 - **Our own suite passes our own checks.** Once the plugin reports findings, this suite
   runs with it on and stays clean.
+- **Report test gaming upstream.** A bad test or test gaming found here also gets a ticket on this repo (handbook `testing.md`, "Report test gaming upstream").
