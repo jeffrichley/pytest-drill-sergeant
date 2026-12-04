@@ -1,5 +1,6 @@
 """The `drill-sergeant` command line."""
 
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, NoReturn
 
@@ -21,6 +22,7 @@ from pytest_drill_sergeant.engine import UnreadableFileError, inspect
 from pytest_drill_sergeant.findings import Level
 from pytest_drill_sergeant.production import production_code
 from pytest_drill_sergeant.render import render
+from pytest_drill_sergeant.report_json import report_json
 
 app = typer.Typer(
     name="drill-sergeant",
@@ -35,6 +37,13 @@ app = typer.Typer(
 @app.callback()
 def main() -> None:
     """Catch the ways AI coding agents write bad tests."""
+
+
+class OutputFormat(StrEnum):
+    """How `check` reports: the text report, or the JSON document."""
+
+    TEXT = "text"
+    JSON = "json"
 
 
 def _refuse(line: str) -> NoReturn:
@@ -62,6 +71,14 @@ def check(
             "count.",
         ),
     ] = False,
+    output_format: Annotated[
+        OutputFormat,
+        typer.Option(
+            "--format",
+            help="The report's format: `text` for people, or `json`, one stable "
+            "document on stdout for tools (see the README).",
+        ),
+    ] = OutputFormat.TEXT,
 ) -> None:
     """Check test files without running them; exit 1 when there are fail findings."""
     for path in paths:
@@ -88,6 +105,14 @@ def check(
         )
     except UnreadableFileError as error:
         _refuse(str(error))
+    if output_format is OutputFormat.JSON:
+        typer.echo(
+            report_json(result.findings, waived=result.waived, note=production.note),
+            nl=False,
+        )
+        if any(f.level is Level.FAIL for f in result.findings):
+            raise typer.Exit(1)
+        return
     # The console reads the terminal as it is now: its width (or COLUMNS), and
     # whether it takes colour (not when piped, or under NO_COLOR).
     console = Console(highlight=False)
