@@ -298,7 +298,7 @@ so the check can't see them. Such projects leave it off. Others turn it on with
 
 ```sh
 just sync           # create .venv with the dev tools
-just install-hooks  # pre-commit and commit-msg hooks
+just install-hooks  # pre-commit, commit-msg and pre-push hooks (commit and push scan for secrets with gitleaks)
 just check          # the gate: lint, format, types, dead code, tests
 just perf           # the speed budget: a warm run over 300 test files (not in the gate)
 just try ../other/tests DS101 DS103  # this checkout on another project's tests

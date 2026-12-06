@@ -1,7 +1,8 @@
-# Pre-commit: the fast checks only (no mypy, no pytest on a commit).
-# The gate is `just check`; these hooks are the part worth paying for on every commit.
-# Install with `just install-hooks`.
+# Pre-commit: the fast checks only (no mypy, no pytest on a commit), plus a secret scan
+# on every commit and every push. The gate is `just check`; these hooks are the part
+# worth paying for on every commit. Install with `just install-hooks`.
 fail_fast: true
+default_stages: [pre-commit]
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -18,6 +19,29 @@ repos:
       - id: check-yaml
       - id: debug-statements
       - id: detect-private-key
+
+  # Secrets, on commit: scan what is staged (.gitleaks.toml).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        stages: [pre-commit]
+
+  # Secrets, on push: scan every commit being pushed that no remote has yet, which
+  # covers a new branch as well as one that moved, and a commit made with the hooks
+  # skipped.
+  - repo: local
+    hooks:
+      - id: gitleaks-push
+        name: gitleaks (commits being pushed)
+        language: golang
+        additional_dependencies: [github.com/zricethezav/gitleaks/v8@v8.30.1]
+        entry: >-
+          sh -c 'gitleaks git --redact --verbose
+          --log-opts="$PRE_COMMIT_TO_REF --not --remotes"'
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
 
   # The project's own ruff through uv, never a mirror with its own `rev:`. The version
   # comes from uv.lock alone, so these hooks cannot drift from what CI runs.

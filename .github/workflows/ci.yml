@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  secrets:
+    # The same scan the local hooks run (.gitleaks.toml), for commits made without them.
+    # Whole history, so a secret in any commit of a PR fails it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
   check:
     # A public repo runs on GitHub's runners, never a self-hosted one: a fork's pull
     # request could otherwise run a stranger's code on Jeff's machine.
